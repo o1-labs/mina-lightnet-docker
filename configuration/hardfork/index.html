@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mina Lightnet — Hard Fork</title>
+  <style>
+    :root { color-scheme: light dark; --accent: #2563eb; --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --line: #8884; --soft: #8881; --muted: #888; }
+    body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+           max-width: 880px; margin: 2.2rem auto; padding: 0 1.2rem; }
+    h1 { margin: 0 0 .2rem; }
+    h2 { margin: 2rem 0 .6rem; font-size: 1.1rem; }
+    a { color: var(--accent); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+           padding: .1em .35em; border-radius: 3px; }
+    .muted { color: var(--muted); font-size: .9em; }
+    .nav { margin: 1rem 0 1.6rem; padding: .5rem .8rem; background: var(--soft); border-radius: 6px; }
+    .nav a { margin-right: 1rem; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    .now { border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.2rem; }
+    .now .phase { font-size: 1.7rem; font-weight: 600; margin: 0; }
+    .now .what { margin: .2rem 0 0; }
+    .now .next { margin: .8rem 0 0; font-size: 1.05rem; }
+    .now .count { font-weight: 600; }
+    .pill { display: inline-block; font-size: .8rem; padding: .05rem .55rem; border-radius: 999px;
+            border: 1px solid currentColor; vertical-align: middle; margin-left: .4rem; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+
+    .bar { position: relative; height: 8px; border-radius: 4px; background: var(--soft); margin: 1.4rem 0 .3rem; overflow: hidden; }
+    .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); width: 0; }
+    .bar .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--line); }
+
+    ol.phases { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; grid-template-columns: 1fr; }
+    @media (min-width: 640px) { ol.phases { grid-template-columns: repeat(4, 1fr); } }
+    ol.phases li { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .75rem; }
+    ol.phases li.done { opacity: .6; }
+    ol.phases li.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    ol.phases b { display: block; }
+    ol.phases span { display: block; font-size: .88rem; color: var(--muted); }
+
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid var(--line); padding: .35rem .5rem; text-align: left; vertical-align: top; }
+    th { font-weight: 500; color: var(--muted); width: 13rem; }
+    ol.steps { list-style: none; padding: 0; margin: 0; display: flex; gap: .5rem; flex-wrap: wrap; }
+    ol.steps li { border: 1px solid var(--line); border-radius: 999px; padding: .1rem .7rem; font-size: .9rem; color: var(--muted); }
+    ol.steps li.done { color: var(--ok); border-color: currentColor; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Hard Fork</h1>
+  <p class="muted">The fork of this lightnet, as <code>minimina network hardfork status</code> reports it. The page updates itself.</p>
+
+  <div class="nav">
+    <a href="/">Home</a>
+    <a href="/docs/#hardfork">Docs</a>
+    <a href="/explorer/">Explorer</a>
+    <a href="/hardfork/status.json">status.json</a>
+  </div>
+
+  <div id="off" class="now" hidden>
+    <p class="phase">No hard fork</p>
+    <p class="what">This container runs without hard fork mode. Start it with <code>HARDFORK_IN</code> (for example <code>--env HARDFORK_IN=30m</code>) or <code>HARDFORK_AT</code> to fork the network.</p>
+  </div>
+
+  <div id="fork" hidden>
+    <div class="now">
+      <p class="phase"><span id="phase">…</span><span id="state" class="pill"></span></p>
+      <p class="what" id="what"></p>
+      <p class="next" id="next"></p>
+      <div class="bar" aria-hidden="true"><div class="fill" id="fill"></div><div class="mark" id="mark-tx"></div><div class="mark" id="mark-end"></div></div>
+      <p class="muted num" id="slot"></p>
+    </div>
+
+    <h2>Phases</h2>
+    <ol class="phases" id="phases"></ol>
+
+    <h2>Fork</h2>
+    <ol class="steps" id="steps">
+      <li data-state="planned">planned</li>
+      <li data-state="prepared">prepared: fork config and postfork ledgers</li>
+      <li data-state="applied">applied: running on the postfork chain</li>
+    </ol>
+
+    <h2>Daemon behind <code>/graphql</code></h2>
+    <table>
+      <tr><th>Sync status</th><td id="sync">…</td></tr>
+      <tr><th>Block height</th><td class="num" id="height">…</td></tr>
+    </table>
+
+    <h2>Schedule</h2>
+    <table class="num" id="schedule"></table>
+  </div>
+
+  <p class="muted num" id="updated"></p>
+
+  <script>
+    "use strict";
+    const POLL_MS = 5000;
+    const STALE_SECONDS = 30;
+    // the fork is applied before the postfork genesis; how long after it to wait
+    const APPLY_LATE_SECONDS = 600;
+
+    const PHASES = [
+      { id: "prefork", name: "Prefork", point: null,
+        what: "Blocks and transactions, as on any network." },
+      { id: "tx-end", name: "Transaction end", point: "slot_tx_end",
+        what: "Blocks go on without transactions: the daemons reject new ones." },
+      { id: "chain-end", name: "Chain end", point: "slot_chain_end",
+        what: "No more blocks: the fork block is final. The container prepares the fork and restarts the network on the postfork chain; GraphQL answers 503 with status.json for the seconds of the restart." },
+      { id: "fork-genesis", name: "Fork genesis", point: "fork_genesis",
+        what: "The postfork chain: blocks and transactions again, with every account kept." },
+    ];
+    const BEFORE = {
+      "not-started": "The network has not started yet.",
+      "before-genesis": "The network has not reached its genesis yet.",
+    };
+    const STATES = ["planned", "prepared", "applied"];
+
+    const $ = (id) => document.getElementById(id);
+    let status = null;
+    let fetchedAt = 0;
+    let modified = null;
+
+    function clock(iso) {
+      if (!iso) return "–";
+      const d = new Date(iso);
+      return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+    }
+
+    function duration(seconds) {
+      seconds = Math.max(0, Math.round(seconds));
+      const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = seconds % 60;
+      const two = (n) => String(n).padStart(2, "0");
+      return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+    }
+
+    // The slot now, from the genesis and the slot duration: it moves between polls.
+    function slotNow(s) {
+      if (!s.genesis_timestamp) return null;
+      const ms = Date.now() - new Date(s.genesis_timestamp).getTime();
+      return ms < 0 ? null : Math.floor(ms / s.slot_duration_ms);
+    }
+
+    function render() {
+      if (!status) return;
+      const s = status;
+      const index = PHASES.findIndex((p) => p.id === s.phase);
+      const phase = PHASES[index];
+      $("phase").textContent = phase ? phase.name : s.phase.replace("-", " ");
+      $("what").textContent = phase ? phase.what : (BEFORE[s.phase] || "");
+
+      const state = $("state");
+      state.textContent = s.state;
+      state.className = "pill " + (s.state === "applied" ? "ok" : s.state === "prepared" ? "warn" : "");
+
+      const next = $("next");
+      if (s.next) {
+        const left = (new Date(s.next.time).getTime() - Date.now()) / 1000;
+        const name = (PHASES.find((p) => p.id === s.next.phase) || { name: s.next.phase }).name;
+        next.innerHTML = left > 0
+          ? `${name} in <span class="count num">${duration(left)}</span> <span class="muted">at ${clock(s.next.time)}</span>`
+          : `${name} <span class="count">now</span>`;
+      } else if (s.phase === "fork-genesis" && s.state !== "applied") {
+        const late = (Date.now() - new Date(s.fork_genesis.time).getTime()) / 1000;
+        next.innerHTML = late < APPLY_LATE_SECONDS
+          ? '<span class="warn">The postfork chain starts once the container has applied the fork.</span>'
+          : '<span class="bad">The postfork chain should have started, but the fork is not applied: see <code>docker logs</code> (FAILED).</span>';
+      } else {
+        next.textContent = "";
+      }
+
+      const slot = slotNow(s);
+      const last = s.fork_genesis.slot;
+      const pct = (n) => `${Math.min(100, (100 * n) / last)}%`;
+      $("fill").style.width = pct(slot ?? 0);
+      $("mark-tx").style.left = pct(s.slot_tx_end.slot);
+      $("mark-end").style.left = pct(s.slot_chain_end.slot);
+      $("slot").textContent = slot === null
+        ? `slot – of ${last} · ${s.slot_duration_ms / 1000} s slots`
+        : `slot ${slot} · postfork genesis at slot ${last} · ${s.slot_duration_ms / 1000} s slots · k ${s.k}`;
+
+      $("phases").innerHTML = PHASES.map((p, i) => {
+        const point = p.point ? s[p.point] : null;
+        const from = point ? `slot ${point.slot}` : "the genesis";
+        const cls = index < 0 ? "" : i < index ? "done" : i === index ? "current" : "";
+        return `<li class="${cls}"><b>${p.name}</b><span>from ${from}</span><span>${point ? clock(point.time) : clock(s.genesis_timestamp)}</span></li>`;
+      }).join("");
+
+      const reached = STATES.indexOf(s.state);
+      for (const li of $("steps").children) {
+        li.classList.toggle("done", STATES.indexOf(li.dataset.state) <= reached);
+      }
+
+      $("schedule").innerHTML = [
+        ["Genesis", s.genesis_timestamp ? clock(s.genesis_timestamp) : "–"],
+        ["slot_tx_end", `${s.slot_tx_end.slot} · ${clock(s.slot_tx_end.time)}`],
+        ["slot_chain_end", `${s.slot_chain_end.slot} · ${clock(s.slot_chain_end.time)}`],
+        ["Postfork genesis", `${s.fork_genesis.slot} · ${clock(s.fork_genesis.time)}`],
+        ["Mode", s.mode + (s.method ? ` (${s.method})` : "")],
+        ["Postfork binaries", `<code>${s.postfork_bin_path}</code>`],
+      ].map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
+
+      const age = modified ? (Date.now() - modified) / 1000 : (Date.now() - fetchedAt) / 1000;
+      const updated = $("updated");
+      updated.textContent = `status.json written ${duration(age)} ago`;
+      updated.className = "muted num" + (age > STALE_SECONDS ? " bad" : "");
+      if (age > STALE_SECONDS) updated.textContent += ": the container no longer updates it";
+    }
+
+    async function pollStatus() {
+      try {
+        const r = await fetch("/hardfork/status.json", { cache: "no-store" });
+        if (r.status === 404) {
+          $("off").hidden = false;
+          $("fork").hidden = true;
+          $("updated").textContent = "";
+          status = null;
+          return;
+        }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        status = await r.json();
+        fetchedAt = Date.now();
+        const lm = r.headers.get("Last-Modified");
+        modified = lm ? new Date(lm).getTime() : null;
+        $("off").hidden = true;
+        $("fork").hidden = false;
+        render();
+      } catch (e) {
+        $("updated").textContent = `status.json: ${e.message}`;
+      }
+    }
+
+    async function pollDaemon() {
+      const sync = $("sync"), height = $("height");
+      try {
+        const r = await fetch("/graphql", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: "{ daemonStatus { syncStatus blockchainLength } }" }),
+        });
+        if (r.status === 503) {
+          sync.innerHTML = '<span class="warn">restarting for the fork (503)</span>';
+          height.textContent = "–";
+          return;
+        }
+        const d = (await r.json()).data.daemonStatus;
+        sync.innerHTML = `<span class="${d.syncStatus === "SYNCED" ? "ok" : "warn"}">${d.syncStatus}</span>`;
+        height.textContent = d.blockchainLength ?? "–";
+      } catch (e) {
+        sync.innerHTML = '<span class="warn">not answering</span>';
+        height.textContent = "–";
+      }
+    }
+
+    function poll() {
+      pollStatus().then(() => { if (status) pollDaemon(); });
+    }
+    poll();
+    setInterval(poll, POLL_MS);
+    setInterval(render, 1000);
+  </script>
+</body>
+</html>

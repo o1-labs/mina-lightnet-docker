@@ -125,8 +125,9 @@ RUN mkdir -p /usr/share/nginx/explorer \
 # static landing page (/) and docs page (/docs) served by NGINX on port 8080
 COPY ./configuration/landing/ /usr/share/nginx/landing/
 COPY ./configuration/docs/ /usr/share/nginx/docs/
-# hard fork mode: lightnet-hardfork.sh writes status.json here
-RUN mkdir -p /usr/share/nginx/hardfork
+# hard fork mode: the status page (/hardfork), next to the status.json
+# lightnet-hardfork.sh writes
+COPY ./configuration/hardfork/ /usr/share/nginx/hardfork/
 
 WORKDIR /root
 

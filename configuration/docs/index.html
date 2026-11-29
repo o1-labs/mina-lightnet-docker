@@ -33,6 +33,7 @@
     <a href="#endpoints">Endpoints</a>
     <a href="#env">Env Vars</a>
     <a href="#accounts">Accounts</a>
+    <a href="#hardfork">Hard Fork</a>
     <a href="/explorer/">Explorer</a>
     <a href="/">Home</a>
     <a href="#changelog">Changelog</a>
@@ -62,7 +63,7 @@ Mina.setActiveInstance(network);</code></pre>
     <tr><td>4001 / 4006</td><td>Whale GraphQL (multi-node)</td></tr>
     <tr><td>5001</td><td>Fish GraphQL (multi-node)</td></tr>
     <tr><td>5432</td><td>PostgreSQL archive DB</td></tr>
-    <tr><td>8080</td><td>NGINX proxy (recommended) — GraphQL at <code>/graphql</code>, Explorer at <code>/</code>, this page at <code>/docs</code></td></tr>
+    <tr><td>8080</td><td>NGINX proxy (recommended) — GraphQL at <code>/graphql</code>, Explorer at <code>/</code>, this page at <code>/docs</code>, hard fork status at <code>/hardfork</code></td></tr>
     <tr><td>8181</td><td>Mina Accounts Manager</td></tr>
     <tr><td>8282</td><td>Archive Node API</td></tr>
   </table>
@@ -75,6 +76,10 @@ Mina.setActiveInstance(network);</code></pre>
     <tr><td><code>LOG_LEVEL</code></td><td><code>Trace</code></td><td>Trace / Debug / Info / Warn / Error</td></tr>
     <tr><td><code>RUN_ARCHIVE_NODE</code></td><td><code>true</code></td><td>Run archive node + PostgreSQL</td></tr>
     <tr><td><code>SLOT_TIME</code></td><td><code>20000</code></td><td>Block slot time (ms)</td></tr>
+    <tr><td><code>HARDFORK_IN</code></td><td>(unset)</td><td><a href="#hardfork">Hard fork mode</a>: the chain ends this long after the start (<code>30m</code>, <code>1h</code>)</td></tr>
+    <tr><td><code>HARDFORK_AT</code></td><td>(unset)</td><td>Hard fork mode: the chain ends at this date (RFC 3339)</td></tr>
+    <tr><td><code>HARDFORK_TX_END_BEFORE</code></td><td><code>28</code></td><td>Hard fork mode: slots before the chain end from which transactions are rejected</td></tr>
+    <tr><td><code>HARDFORK_GENESIS_DELTA</code></td><td><code>20</code></td><td>Hard fork mode: slots from the chain end to the postfork genesis</td></tr>
   </table>
 
   <h2 id="accounts">Accounts Manager (port 8181)</h2>
@@ -88,6 +93,18 @@ Mina.setActiveInstance(network);</code></pre>
   </table>
 <pre><code>curl http://127.0.0.1:8181/acquire-account
 # { "pk": "B62q...", "sk": "EKE..." }</code></pre>
+
+  <h2 id="hardfork">Hard Fork Mode</h2>
+  <p>With <code>HARDFORK_IN</code> or <code>HARDFORK_AT</code>, the chain ends at that time and the network starts again on a postfork chain that keeps every account. The fork is to the image's own Mina version.</p>
+  <table>
+    <tr><th>Phase</th><th>Blocks</th><th>Transactions</th></tr>
+    <tr><td><code>prefork</code></td><td>yes</td><td>yes</td></tr>
+    <tr><td><code>tx-end</code></td><td>yes, without transactions</td><td>rejected</td></tr>
+    <tr><td><code>chain-end</code></td><td>no; the network restarts on the postfork chain, and <code>/graphql</code> answers 503 with <code>status.json</code> meanwhile</td><td>rejected</td></tr>
+    <tr><td><code>fork-genesis</code></td><td>yes, on the postfork chain</td><td>yes</td></tr>
+  </table>
+  <p>Follow it on the <a href="/hardfork/">status page</a>, in <a href="/hardfork/status.json"><code>/hardfork/status.json</code></a>, or in the container log (<code>==&gt; [hardfork]</code> banners). Acquire accounts from the accounts manager again after the fork. To wait for the postfork chain:</p>
+<pre><code>docker exec &lt;container&gt; /root/wait-for-network.sh 8080 --phase fork-genesis</code></pre>
 
   <h2 id="changelog">Changelog</h2>
   <p class="muted">Most recent first. Full history: <code>git log</code> in the repo.</p>

@@ -208,6 +208,18 @@ if [[ "$(jq -r '.state // empty' <<<"${status}")" == "planned" ]]; then
 else
   fail "status.json is not a planned fork: ${status}"
 fi
+page=$(curl -s "http://127.0.0.1:${DAEMON_PORT}/hardfork/" || true)
+if [[ "${page}" == *"<h1>Hard Fork</h1>"* ]]; then
+  pass "the status page is serving at :${DAEMON_PORT}/hardfork/"
+else
+  fail "no status page at :${DAEMON_PORT}/hardfork/"
+fi
+if out=$(docker exec "${CONTAINER_NAME}" /root/wait-for-network.sh 8080 --phase prefork 2>&1) &&
+  [[ "${out}" == *"Network is ready to use."* ]]; then
+  pass "wait-for-network.sh --phase prefork: $(grep '^Hard fork:' <<<"${out}" | tail -1)"
+else
+  fail "wait-for-network.sh --phase prefork: ${out}"
+fi
 
 RECEIVER_PK=""
 payment_round "prefork"
@@ -280,6 +292,12 @@ fi
 
 echo ""
 echo "=== Postfork ==="
+if out=$(docker exec "${CONTAINER_NAME}" /root/wait-for-network.sh 8080 --phase fork-genesis 2>&1) &&
+  [[ "${out}" == *"Network is ready to use."* ]]; then
+  pass "wait-for-network.sh --phase fork-genesis: $(grep '^Hard fork:' <<<"${out}" | tail -1)"
+else
+  fail "wait-for-network.sh --phase fork-genesis: ${out}"
+fi
 if wait_synced; then
   pass "daemon is synced on the postfork chain"
 else
