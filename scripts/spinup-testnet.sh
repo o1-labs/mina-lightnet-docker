@@ -3,7 +3,8 @@
 # Container entrypoint: starts PostgreSQL and NGINX, then the network with
 # minimina (https://github.com/o1-labs/minimina): the Mina daemons, the
 # archive node, Archive-Node-API and the accounts manager, from the spec
-# lightnet-spec.sh prints.
+# lightnet-spec.sh prints. With HARDFORK_IN or HARDFORK_AT,
+# lightnet-hardfork.sh drives the network's fork.
 
 set -x
 
@@ -15,6 +16,11 @@ NETWORK_DIR="${HOME}/.minimina/${NETWORK}"
 SPEC_FILE="${HOME}/lightnet/network.toml"
 LOGS_DIR="${HOME}/logs"
 RDBMS_PORT=5432
+# Hard fork mode (see lightnet-spec.sh)
+HARDFORK_MODE=false
+if [[ -n "${HARDFORK_IN:-}${HARDFORK_AT:-}" ]]; then
+  HARDFORK_MODE=true
+fi
 # The postgres server minimina makes the archive database on
 export MINIMINA_POSTGRES_URI="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${RDBMS_PORT}"
 
@@ -46,8 +52,16 @@ nginx-reload() {
   echo "Updating the Nginx configuration..."
   echo ""
 
+  # in hard fork mode, while the daemon does not answer (the restart of the
+  # fork), GraphQL answers 503 with the fork's status
+  local hardfork_error_page=""
+  if [[ $HARDFORK_MODE == "true" ]]; then
+    hardfork_error_page="error_page 502 504 =503 /hardfork/status.json;"
+  fi
+
   cp -r ${HOME}/nginx.conf /etc/nginx/nginx.conf
   perl -i -p -e "s~###PROXY_PASS###~proxy_pass  http://127.0.0.1:${GRAPHQL_PORT}/graphql;~g" /etc/nginx/nginx.conf
+  perl -i -p -e "s~###HARDFORK_ERROR_PAGE###~${hardfork_error_page}~g" /etc/nginx/nginx.conf
   nginx -c /etc/nginx/nginx.conf
   nginx -s reload
 }
@@ -115,10 +129,17 @@ minimina --mode native --bin-path "$(dirname "$(command -v mina)")" \
 
 if [[ $NETWORK_TYPE == "single-node" ]]; then
   # Redirect 8080 to 3085 (daemon rest port) for single-node networks
-  nginx-reload 3085
+  GRAPHQL_PORT=3085
 else
   # 8080 is whale_1's GraphQL, as before
-  nginx-reload 4006
+  GRAPHQL_PORT=4006
+fi
+nginx-reload "${GRAPHQL_PORT}"
+
+HARDFORK_DRIVER=""
+if [[ $HARDFORK_MODE == "true" ]]; then
+  NETWORK="${NETWORK}" GRAPHQL_PORT="${GRAPHQL_PORT}" "${HOME}/lightnet-hardfork.sh" &
+  HARDFORK_DRIVER=$!
 fi
 
 echo ""
@@ -128,6 +149,9 @@ minimina network start -n "${NETWORK}"
 link-logs
 
 stop-network() {
+  if [[ -n "${HARDFORK_DRIVER}" ]]; then
+    kill "${HARDFORK_DRIVER}" 2>/dev/null || true
+  fi
   minimina network stop -n "${NETWORK}" || true
   exit 0
 }

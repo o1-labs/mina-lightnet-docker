@@ -16,6 +16,7 @@ Each Docker image is packaged with a genesis ledger configuration containing mor
 - [Network Types](#network-types)
   - [Single Node](#single-node)
   - [Multi-Node](#multi-node)
+- [Hard Fork Mode](#hard-fork-mode)
 - [Connecting to the Network](#connecting-to-the-network)
 - [Mina Accounts Manager](#mina-accounts-manager)
 - [Image Tags](#image-tags)
@@ -77,6 +78,10 @@ Configure the container behavior using these environment variables:
 | `ARCHIVE_API_ENABLE_ZKAPP_COMMANDS_QUERY` | `true` | Expose the `zkappCommands` range query of the Archive-Node-API |
 | `ARCHIVE_API_ENABLE_BLOCK_TRANSACTION_DETAILS` | `true` | Include `userCommands` / `zkappCommands` / `feeTransfers` in `blocks` |
 | `ARCHIVE_API_RATE_LIMIT_MAX` | `0` | Archive-Node-API requests per client IP per minute. `0` disables rate limiting |
+| `HARDFORK_IN` | (unset) | [Hard fork mode](#hard-fork-mode): the chain ends this long after the start (`30m`, `1h`, `1800s`; a bare number is minutes) |
+| `HARDFORK_AT` | (unset) | Hard fork mode: the chain ends at this date (RFC 3339, e.g. `2026-12-01T14:00:00Z`). Set this or `HARDFORK_IN`, not both |
+| `HARDFORK_TX_END_BEFORE` | `28` | Hard fork mode: slots before the chain end from which transactions are rejected (1 to 29) |
+| `HARDFORK_GENESIS_DELTA` | `20` | Hard fork mode: slots from the chain end to the postfork genesis, the restart window |
 
 The `ARCHIVE_API_*` variables map to the environment variables of [Archive-Node-API](https://github.com/o1-labs/Archive-Node-API/blob/main/docs/getting-started.md#configuration) 2.x, which is secure by default. The container opens them for local development.
 
@@ -260,6 +265,62 @@ docker run --rm --pull=always -it \
 |  (optional)       |   |  Node (optional)  |
 |                   |   |                   |
 +-------------------+   +-------------------+
+```
+
+## Hard Fork Mode
+
+With `HARDFORK_IN` or `HARDFORK_AT` set, the network goes through a hard fork: its chain ends at that time, and the network starts again on a new chain that keeps every account, with its balance, nonce, zkApp state and verification key. The fork is to the image's own Mina version, so it is the cheapest way to test that an app keeps working across a hard fork. Without these variables nothing changes.
+
+```shell
+docker run --rm --pull=always -it \
+  --env NETWORK_TYPE="single-node" \
+  --env PROOF_LEVEL="none" \
+  --env HARDFORK_IN="30m" \
+  -p 8080:8080 -p 8181:8181 -p 8282:8282 \
+  o1labs/mina-local-network:latest-lightnet
+```
+
+[minimina](https://github.com/o1-labs/minimina) plans the fork when it creates the network, and the container drives it: once the chain has ended, it gets the fork config from the daemons (`minimina network hardfork prepare`), stops the network, upgrades the archive database and starts the network on the postfork chain (`minimina network hardfork apply`).
+
+### Phases
+
+With the default slot time (20 s) and the defaults of `HARDFORK_TX_END_BEFORE` and `HARDFORK_GENESIS_DELTA`:
+
+| From | Phase | Blocks | Transactions | GraphQL |
+|------|-------|--------|--------------|---------|
+| The start | `prefork` | yes | yes | yes |
+| 28 slots (9 min 20 s) before the chain end | `tx-end` | yes, without transactions | rejected | yes |
+| The chain end (`HARDFORK_IN` after the start, or `HARDFORK_AT`) | `chain-end` | no | rejected | yes, but `503` while the daemons restart |
+| 20 slots (6 min 40 s) after the chain end | `fork-genesis` | yes, on the postfork chain | yes | yes |
+
+- **Earliest fork:** transactions must be accepted for at least 10 minutes after the start, so with the defaults `HARDFORK_IN` must be at least `20m`. With `HARDFORK_TX_END_BEFORE=5` it can be `12m`.
+- **During the restart**, GraphQL on port 8080 answers `503` with the fork's status as JSON instead of refusing the connection.
+- **The accounts manager restarts** with the network: accounts acquired from it before the fork are released. Acquire them again after the fork.
+- **k is 30** in hard fork mode, the k of the lightnet profile, also for devnet images. Without the fork, the devnet profile's own k (290) stays.
+- **Multi-node with the archive node** can fail to prepare the fork: the archive toolbox of Mina 4.0.4 can pick a block that is not on the best chain (fixed by [MinaProtocol/mina#19991](https://github.com/MinaProtocol/mina/pull/19991), not in a release yet). Single-node has one block producer, so it is not affected.
+- **`docker restart`** starts a new network, as without the fork.
+
+### Following the Fork
+
+The container log has a banner for each phase and step:
+
+```text
+==> [hardfork] PREFORK  slot 1  2026-11-23T16:11:53Z
+    transactions are accepted until slot 32 (2026-11-23T16:21:55.431028+00:00)
+    the chain ends at slot 60 (2026-11-23T16:31:15.431028+00:00)
+    the postfork chain starts at slot 80 (2026-11-23T16:37:55.431028+00:00)
+```
+
+```shell
+docker logs <container> 2>&1 | grep -A3 '^==> \[hardfork\]'
+```
+
+`http://localhost:8080/hardfork/status.json` has the fork's status, that of `minimina network hardfork status`: the `phase`, the `state` of the fork (`planned`, `prepared`, `applied`), the current `slot`, the slot and time of `slot_tx_end`, `slot_chain_end` and `fork_genesis`, and the `next` phase with the seconds until it.
+
+To test the hard fork mode of an image (about 30 minutes):
+
+```shell
+./scripts/test-hardfork.sh test-local/mina-local-network:4.0.4-lightnet
 ```
 
 ## Connecting to the Network

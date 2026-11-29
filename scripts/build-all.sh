@@ -261,7 +261,7 @@ echo "Preparing the filesystem..."
 cp -r ./configuration/mina-local-network ${TMP_FOLDER}/
 cp -r ./configuration/Dockerfile ${TMP_FOLDER}/
 cp -r ./configuration/nginx.conf ${TMP_FOLDER}/
-cp -r ./scripts/spinup-testnet.sh ./scripts/lightnet-spec.sh ${TMP_FOLDER}/
+cp -r ./scripts/spinup-testnet.sh ./scripts/lightnet-spec.sh ./scripts/lightnet-hardfork.sh ${TMP_FOLDER}/
 
 CURRENT_DIR=$PWD
 
