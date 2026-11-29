@@ -217,6 +217,20 @@ else
   fail "Lightweight Explorer returned HTTP ${explorer_http}"
 fi
 
+# 3f. Log files where zkapp-cli copies them from (`zk lightnet logs save` runs
+# `docker cp`, which copies a symlink as a link)
+echo "[Log files for zkapp-cli]"
+logs_copy=$(mktemp -d)
+for log in single-node-network.log archive-node.log archive-node-api.log; do
+  if docker cp "${CONTAINER_NAME}:/root/logs/${log}" "${logs_copy}/${log}" >/dev/null 2>&1 &&
+    [[ -f "${logs_copy}/${log}" && ! -L "${logs_copy}/${log}" && -s "${logs_copy}/${log}" ]]; then
+    pass "docker cp of /root/logs/${log} gives the log ($(wc -l <"${logs_copy}/${log}") lines)"
+  else
+    fail "docker cp of /root/logs/${log} does not give the log"
+  fi
+done
+rm -rf "${logs_copy}"
+
 echo ""
 
 # Step 4: Transaction lifecycle
