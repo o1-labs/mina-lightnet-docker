@@ -49,7 +49,7 @@ scripts/
   --docker-user o1labs --tag 4.0.4-lightnet,latest-lightnet,master-latest-lightnet
 ```
 
-Image tag format: `o1labs/mina-local-network:<mina-version>-<profile>`. Floating aliases: `latest-<profile>` and `master-latest-<profile>` = newest stable, `next-<profile>` = newest alpha/beta pre-release. `compatible-latest-<profile>` is a frozen legacy alias of 4.0.4; `develop-latest-<profile>` is a stale former nightly. No nightly images are published anymore.
+Image tag format: `o1labs/mina-local-network:<mina-version>-<profile>`. Floating aliases: `latest-<profile>` and `master-latest-<profile>` = newest stable, `next-<profile>` = newest alpha/beta pre-release. `compatible-latest-<profile>` is a legacy alias that zkApp CLI 0.23.0 runs by default, so `build-release.yml` moves it with every stable release (input `also_tag_compatible_latest`, default true) until a zkApp CLI release with `--mina-version` (o1-labs/zkapp-cli#790) is out; `develop-latest-<profile>` is a stale former nightly. No nightly images are published anymore.
 Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 
 **Lightnet profile mechanics.** Only the (unused) nightly repo ships a variant deb `mina-devnet-generic-lightnet` (selected with `--mina-extra-profile lightnet`). The stable and unstable repos do not. Since Mina 4.0.2 the daemon is one network-free binary (`mina-generic`) that reads its profile from `/etc/coda/build_config/PROFILE` (or `MINA_PROFILE` env), so stable lightnet images install the devnet debs and write `lightnet` into that file (`--mina-runtime-profile lightnet`). `build-all.sh --mina-release stable` does this automatically.
