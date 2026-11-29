@@ -496,7 +496,7 @@ Examples:
 
 Legacy aliases, kept so that existing setups keep working:
 - `master-latest-<profile>` - Same image as `latest-<profile>`, updated with every stable release.
-- `compatible-latest-<profile>` - Used to track the `compatible` branch nightlies. It was moved to the stable release 4.0.4 (Mesa) once and is **not updated anymore**. Switch to `latest-<profile>` or to a pinned `<mina-version>-<profile>`.
+- `compatible-latest-<profile>` - Used to track the `compatible` branch nightlies. zkApp CLI 0.23.0 runs it by default (`zk lightnet start`), so it follows the stable releases, like `latest-<profile>`, until a zkApp CLI release that runs `latest-<profile>` ([o1-labs/zkapp-cli#790](https://github.com/o1-labs/zkapp-cli/pull/790)) is out. In your own setups, use `latest-<profile>` or a pinned `<mina-version>-<profile>`.
 - `develop-latest-<profile>` - Former nightly build of the `develop` branch. Nightly images are not published anymore; the tag is stale (May 2026). Do not use it.
 
 Where:
@@ -560,14 +560,14 @@ The stable and unstable apt repos have no lightnet variant deb, so the lightnet 
 
 ### Publish a Stable Release
 
-The manual GitHub Actions workflow `.github/workflows/build-release.yml` builds and pushes both images of a stable release, plus the `latest-<profile>` and `master-latest-<profile>` aliases:
+The manual GitHub Actions workflow `.github/workflows/build-release.yml` builds and pushes both images of a stable release, plus the `latest-<profile>`, `master-latest-<profile>` and `compatible-latest-<profile>` aliases:
 
 ```shell
 gh workflow run build-release.yml --ref develop \
-  -f mina_version=4.0.4 -f mina_deb_version=4.0.4-c9e2eac -f archs=amd64
+  -f mina_version=4.0.4 -f mina_deb_version=4.0.4-c9e2eac -f archs=amd64,arm64
 ```
 
-Pass `-f also_tag_compatible_latest=true` only for the one-off move of the legacy `compatible-latest-<profile>` alias.
+It pushes without testing the images: test the branch first (`test.yml`, and `test-hardfork.sh` for a change to the hard fork mode), and keep the current digests of the tags it moves to roll back with `docker buildx imagetools create`.
 
 ### Publish a Pre-Release
 

@@ -3,13 +3,16 @@ name: Build and publish Mina lightweight network Docker images (stable release)
 # Manual-dispatch only. Builds the devnet (full-proof) and lightnet (no-proof)
 # images from a stable Mina release in the stable apt repo and pushes them to
 # Docker Hub as:
-#   o1labs/mina-local-network:<mina_version>-devnet   + latest-devnet   + master-latest-devnet
-#   o1labs/mina-local-network:<mina_version>-lightnet + latest-lightnet + master-latest-lightnet
+#   o1labs/mina-local-network:<mina_version>-devnet   + latest-devnet   + master-latest-devnet   + compatible-latest-devnet
+#   o1labs/mina-local-network:<mina_version>-lightnet + latest-lightnet + master-latest-lightnet + compatible-latest-lightnet
 #
 # `latest-<profile>` and `master-latest-<profile>` are floating aliases of the
 # newest stable release. `compatible-latest-<profile>` is a legacy alias that
-# used to track the compatible branch nightlies; it was moved to the stable
-# release 4.0.4 once and is not updated anymore (see README "Image Tags").
+# used to track the compatible branch nightlies. zkApp CLI 0.23.0 runs it by
+# default (`zk lightnet start`, --mina-branch compatible), so it follows the
+# stable releases too until a zkApp CLI release with --mina-version
+# (o1-labs/zkapp-cli#790, which defaults to latest-<profile>) is out
+# (see README "Image Tags").
 #
 # The stable repo publishes devnet-profile debs only (mina-devnet-generic,
 # mina-archive-devnet, mina-logproc). The lightnet image installs the same debs
@@ -58,10 +61,10 @@ on:
         required: true
         default: true
       also_tag_compatible_latest:
-        description: "Also push compatible-latest-devnet / compatible-latest-lightnet (legacy alias, one-off)"
+        description: "Also push compatible-latest-devnet / compatible-latest-lightnet (legacy alias zkApp CLI 0.23.0 runs)"
         type: boolean
         required: true
-        default: false
+        default: true
 
 jobs:
   build-and-publish:
