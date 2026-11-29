@@ -66,25 +66,34 @@ nginx-reload() {
   nginx -s reload
 }
 
+# A hard link of a log file of minimina at an older path: the same file, so
+# `docker cp` (zkapp-cli's `zk lightnet logs save`) copies the log, where it
+# would copy a symlink as a link. minimina appends to its log files and keeps
+# them across restarts, so the link stays the log.
+link-log() {
+  touch "${1}"
+  ln -f "${1}" "${2}"
+}
+
 # Links the log files where they were before minimina (zkapp-cli reads them
 # there): /root/logs and, for multi-node, the node directories of
 # mina-local-network.sh.
 link-logs() {
   local logs="${NETWORK_DIR}/logs"
-  ln -sf "${logs}/archive-node-api.log" "${LOGS_DIR}/archive-node-api.log"
-  ln -sf "${logs}/accounts-manager.log" "${LOGS_DIR}/accounts-manager.log"
+  link-log "${logs}/archive-node-api.log" "${LOGS_DIR}/archive-node-api.log"
+  link-log "${logs}/accounts-manager.log" "${LOGS_DIR}/accounts-manager.log"
   if [[ $NETWORK_TYPE == "single-node" ]]; then
-    ln -sf "${logs}/single-node.log" "${LOGS_DIR}/single-node-network.log"
-    ln -sf "${logs}/single-node-archive.log" "${LOGS_DIR}/archive-node.log"
+    link-log "${logs}/single-node.log" "${LOGS_DIR}/single-node-network.log"
+    link-log "${logs}/single-node-archive.log" "${LOGS_DIR}/archive-node.log"
   else
     local nodes="${HOME}/.mina-network/mina-local-network-2-1-1/nodes"
     for node in seed whale_0 whale_1 fish_0 node_0 snark_coordinator; do
       mkdir -p "${nodes}/${node}"
-      ln -sf "${logs}/${node}.log" "${nodes}/${node}/log.txt"
+      link-log "${logs}/${node}.log" "${nodes}/${node}/log.txt"
     done
     mkdir -p "${nodes}/snark_workers/worker_0" "${nodes}/archive"
-    ln -sf "${logs}/snark_worker-1.log" "${nodes}/snark_workers/worker_0/log.txt"
-    ln -sf "${logs}/archive-archive.log" "${nodes}/archive/log.txt"
+    link-log "${logs}/snark_worker-1.log" "${nodes}/snark_workers/worker_0/log.txt"
+    link-log "${logs}/archive-archive.log" "${nodes}/archive/log.txt"
   fi
 }
 
