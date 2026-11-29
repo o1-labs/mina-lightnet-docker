@@ -8,6 +8,7 @@ Docker images for lightweight Mina blockchain test networks. Provides pre-built 
 configuration/
   Dockerfile                  # Multi-stage Docker image (base: postgres:14-bookworm)
   nginx.conf                  # NGINX reverse proxy with CORS support (port 8080)
+  hardfork/index.html         # Hard fork status page at :8080/hardfork/ (reads status.json and /graphql)
   mina-local-network/
     daemon.json               # Genesis ledger (~1000 prefunded accounts, 1550 MINA each)
   key-pairs/                  # Key files of the prefunded accounts
@@ -19,7 +20,7 @@ scripts/
   lightnet-hardfork.sh        # Hard fork mode: phase banners, status.json, `hardfork prepare` and `apply` (run by spinup-testnet.sh)
   test-image.sh               # Integration test: services health, transaction lifecycle, archive verification
   test-hardfork.sh            # Hard fork mode test: payments and balances across a fork, 503 during the restart (~30 min)
-  wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval); exits 1 if not synced
+  wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval); exits 1 if not synced; --phase waits for a fork phase first
 .github/workflows/
   build-release.yml           # Manual CI: builds <version>-{devnet,lightnet} + latest-* + master-latest-* from a stable release
   build-prerelease.yml        # Manual CI: builds <version>-{devnet,lightnet} + next-* from an alpha/beta pre-release
@@ -104,7 +105,7 @@ Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 
 **minimina** ([o1-labs/minimina](https://github.com/o1-labs/minimina)) runs the network in native mode: `spinup-testnet.sh` writes the spec of `lightnet-spec.sh` to `/root/lightnet/network.toml` and runs `minimina network create` and `start` for the network `lightnet` (`/root/.minimina/lightnet`) on every start of the container. The spec's ports, the database name (`POSTGRES_DB`) and the log paths zkapp-cli reads (symlinks into `/root/.minimina/lightnet/logs`) are those of the former `mina-local-network.sh`. Block producer and libp2p keys come from the seed `lightnet`, so they are the same on every start. minimina also runs Archive-Node-API and the accounts manager (the image's own builds, `bin` in the spec).
 
-**Hard fork mode** (`HARDFORK_IN` or `HARDFORK_AT`): `lightnet-spec.sh` adds `[runtime_config.genesis] k = 30` and a manual-mode `[hardfork]` whose postfork `bin_path` is the image's own (a fork to the same version; the package root `/` has the archive's `/etc/mina/archive/upgrade.sql`). `HARDFORK_IN` becomes `at = { slot = N }` (the first slot at or after it), `HARDFORK_AT` is passed as a date. `lightnet-hardfork.sh`, started right after `network create`, polls `minimina network hardfork status` every 5 s, writes it to `/usr/share/nginx/hardfork/status.json` (served at `:8080/hardfork/status.json`), prints a `==> [hardfork] <PHASE>` banner per phase, and at `chain-end` runs `hardfork prepare --wait` then `hardfork apply` in the background. In fork mode nginx maps 502/504 of `/graphql` to 503 with `status.json`, which covers the restart window. Without the variables the spec, nginx and the entrypoint behave as before.
+**Hard fork mode** (`HARDFORK_IN` or `HARDFORK_AT`): `lightnet-spec.sh` adds `[runtime_config.genesis] k = 30` and a manual-mode `[hardfork]` whose postfork `bin_path` is the image's own (a fork to the same version; the package root `/` has the archive's `/etc/mina/archive/upgrade.sql`). `HARDFORK_IN` becomes `at = { slot = N }` (the first slot at or after it), `HARDFORK_AT` is passed as a date. `lightnet-hardfork.sh`, started right after `network create`, polls `minimina network hardfork status` every 5 s, writes it to `/usr/share/nginx/hardfork/status.json` (served at `:8080/hardfork/status.json`), prints a `==> [hardfork] <PHASE>` banner per phase, and at `chain-end` runs `hardfork prepare --wait` then `hardfork apply` in the background. In fork mode nginx maps 502/504 of `/graphql` to 503 with `status.json`, which covers the restart window. `configuration/hardfork/index.html`, served at `:8080/hardfork/`, polls `status.json` and `/graphql` every 5 s (a 404 of `status.json` means fork mode is off); the landing page shows its card only when `status.json` exists. `wait-for-network.sh <port> --phase <phase>` reads `status.json` from the file system (it runs in the container), waits for that phase or a later one (`fork-genesis` also needs the state `applied`, and fails 10 min after the postfork genesis without it), then waits for sync as before. Without the variables the spec, nginx and the entrypoint behave as before.
 
 ## Services & APIs
 

@@ -315,7 +315,17 @@ The container log has a banner for each phase and step:
 docker logs <container> 2>&1 | grep -A3 '^==> \[hardfork\]'
 ```
 
+`http://localhost:8080/hardfork/` is a status page: the phase, the countdown to the next one, the fork's steps (`planned`, `prepared`, `applied`) and the sync status and height of the daemon behind `/graphql`. It updates itself every 5 seconds.
+
 `http://localhost:8080/hardfork/status.json` has the fork's status, that of `minimina network hardfork status`: the `phase`, the `state` of the fork (`planned`, `prepared`, `applied`), the current `slot`, the slot and time of `slot_tx_end`, `slot_chain_end` and `fork_genesis`, and the `next` phase with the seconds until it.
+
+To wait for a phase of the fork, and then for the daemon to be synced, from a script or CI job:
+
+```shell
+docker exec <container> /root/wait-for-network.sh 8080 --phase fork-genesis
+```
+
+The phase is `prefork`, `tx-end`, `chain-end` or `fork-genesis`; it returns once the network is in that phase or a later one. With `fork-genesis` it also waits for the fork to be applied, and fails if it is not applied 10 minutes after the postfork genesis.
 
 To test the hard fork mode of an image (about 30 minutes):
 

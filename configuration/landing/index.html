@@ -16,6 +16,7 @@
             border-radius: 10px; text-decoration: none; color: inherit;
             transition: border-color .15s, transform .15s; }
     .card:hover { border-color: #2563eb; transform: translateY(-1px); }
+    .card[hidden] { display: none; }
     .card h2 { margin: 0 0 .25rem; font-size: 1.05rem; }
     .card p { margin: 0; color: #888; font-size: .92rem; }
     .endpoint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -44,6 +45,11 @@
       <p>Mina daemon GraphQL endpoint (CORS-enabled). Point your app here.</p>
       <div class="endpoint">/graphql</div>
     </a>
+    <a class="card" id="hardfork" href="/hardfork/" hidden>
+      <h2>🔀 Hard Fork</h2>
+      <p>This network forks: its phase, the countdown to the next one, the fork's steps.</p>
+      <div class="endpoint">/hardfork/</div>
+    </a>
     <a class="card" href="https://github.com/o1-labs/mina-lightnet-docker">
       <h2>🔗 GitHub</h2>
       <p>Source, issues, build scripts.</p>
@@ -54,5 +60,11 @@
   <footer>
     Other services on this container — Accounts Manager: <code>:8181</code> · Archive API: <code>:8282</code> · PostgreSQL: <code>:5432</code>
   </footer>
+  <script>
+    // hard fork mode only: the container writes status.json
+    fetch("/hardfork/status.json", { method: "HEAD", cache: "no-store" })
+      .then((r) => { if (r.ok) document.getElementById("hardfork").hidden = false; })
+      .catch(() => {});
+  </script>
 </body>
 </html>
