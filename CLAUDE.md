@@ -19,7 +19,7 @@ scripts/
   lightnet-hardfork.sh        # Hard fork mode: phase banners, status.json, `hardfork prepare` and `apply` (run by spinup-testnet.sh)
   test-image.sh               # Integration test: services health, transaction lifecycle, archive verification
   test-hardfork.sh            # Hard fork mode test: payments and balances across a fork, 503 during the restart (~30 min)
-  wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval)
+  wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval); exits 1 if not synced
 .github/workflows/
   build-release.yml           # Manual CI: builds <version>-{devnet,lightnet} + latest-* + master-latest-* from a stable release
   build-prerelease.yml        # Manual CI: builds <version>-{devnet,lightnet} + next-* from an alpha/beta pre-release
