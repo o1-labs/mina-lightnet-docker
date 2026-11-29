@@ -107,13 +107,14 @@ forking=false
 reported=false
 while true; do
   if current=$(status); then
-    publish "${current}"
     phase=$(field "${current}" .phase)
     state=$(field "${current}" .state)
+    # the banner first: whoever reads a phase in status.json finds its banner
     if [[ "${phase}" != "${last_phase}" ]]; then
       banner "${current}"
       last_phase="${phase}"
     fi
+    publish "${current}"
     if [[ "${phase}" == "chain-end" && "${state}" == "planned" && "${forking}" == "false" ]]; then
       forking=true
       fork &

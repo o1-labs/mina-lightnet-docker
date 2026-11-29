@@ -261,7 +261,12 @@ else
   fail "GraphQL on :8080 never answered 503 during the restart, and nginx has no 503 rule"
 fi
 
-log=$(docker logs "${CONTAINER_NAME}" 2>&1)
+# docker logs can lag behind the container a moment
+for attempt in $(seq 1 30); do
+  log=$(docker logs "${CONTAINER_NAME}" 2>&1)
+  grep -q '^==> \[hardfork\] FORK-GENESIS ' <<<"${log}" && break
+  sleep 1
+done
 for banner in PREFORK TX-END CHAIN-END PREPARE APPLY APPLIED FORK-GENESIS; do
   if grep -q "^==> \[hardfork\] ${banner} " <<<"${log}"; then
     pass "container log has the ${banner} banner"
