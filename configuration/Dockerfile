@@ -18,7 +18,7 @@ ARG MINA_RUNTIME_PROFILE
 ARG PROOF_LEVEL=full
 ARG EXPLORER_VERSION=v0.2.2
 # minimina runs the network (https://github.com/o1-labs/minimina)
-ARG MINIMINA_VERSION=0.3.1
+ARG MINIMINA_VERSION=0.3.2
 
 ARG TARGETARCH
 
@@ -69,8 +69,8 @@ RUN chmod 0700 /root/lightnet/key-pairs \
         > /root/lightnet/accounts.json
 COPY ./configuration/nginx.conf /root/
 
-COPY ./scripts/spinup-testnet.sh ./scripts/lightnet-spec.sh /root/
-RUN chmod +x /root/spinup-testnet.sh /root/lightnet-spec.sh
+COPY ./scripts/spinup-testnet.sh ./scripts/lightnet-spec.sh ./scripts/lightnet-hardfork.sh /root/
+RUN chmod +x /root/spinup-testnet.sh /root/lightnet-spec.sh /root/lightnet-hardfork.sh
 
 COPY ./scripts/wait-for-network.sh /root/
 RUN chmod +x /root/wait-for-network.sh
@@ -125,6 +125,8 @@ RUN mkdir -p /usr/share/nginx/explorer \
 # static landing page (/) and docs page (/docs) served by NGINX on port 8080
 COPY ./configuration/landing/ /usr/share/nginx/landing/
 COPY ./configuration/docs/ /usr/share/nginx/docs/
+# hard fork mode: lightnet-hardfork.sh writes status.json here
+RUN mkdir -p /usr/share/nginx/hardfork
 
 WORKDIR /root
 

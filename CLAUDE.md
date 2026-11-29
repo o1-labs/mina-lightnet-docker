@@ -15,8 +15,10 @@ scripts/
   build-all.sh                # Orchestrates multi-branch/multi-arch Docker builds
   build-image.sh              # Builds a single Docker image (uses docker buildx)
   spinup-testnet.sh           # Container entrypoint: starts PostgreSQL and NGINX, then the network with minimina
-  lightnet-spec.sh            # Prints the minimina network spec from the container's env (NETWORK_TYPE, LOG_LEVEL, ...)
+  lightnet-spec.sh            # Prints the minimina network spec from the container's env (NETWORK_TYPE, LOG_LEVEL, HARDFORK_*, ...)
+  lightnet-hardfork.sh        # Hard fork mode: phase banners, status.json, `hardfork prepare` and `apply` (run by spinup-testnet.sh)
   test-image.sh               # Integration test: services health, transaction lifecycle, archive verification
+  test-hardfork.sh            # Hard fork mode test: payments and balances across a fork, 503 during the restart (~30 min)
   wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval)
 .github/workflows/
   build-release.yml           # Manual CI: builds <version>-{devnet,lightnet} + latest-* + master-latest-* from a stable release
@@ -68,7 +70,7 @@ Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 | `ARCHIVE_NODE_API_VERSION` | 2.0.0 | Archive GraphQL API version (`@o1-labs/mina-archive-node-graphql`, needs Node >= 22.12) |
 | `MINA_ACCOUNTS_MANAGER_VERSION` | 0.1.2 | Accounts manager version |
 | `EXPLORER_VERSION` | v0.2.2 | Mina Lightweight Explorer version |
-| `MINIMINA_VERSION` | 0.3.1 | minimina version, from `stable.apt.packages.minaprotocol.com` |
+| `MINIMINA_VERSION` | 0.3.2 | minimina version, from `stable.apt.packages.minaprotocol.com` |
 
 ### Runtime Environment Variables
 
@@ -80,6 +82,9 @@ Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 | `RUN_ARCHIVE_NODE` | true | Enable archive node + PostgreSQL |
 | `ARCHIVE_API_*` | see README | Archive-Node-API 2.x knobs; container defaults open CORS (`*`), introspection, GraphiQL, zkappCommands, and disable rate limiting |
 | `SLOT_TIME` | 20000 | Block slot time in ms |
+| `HARDFORK_IN` / `HARDFORK_AT` | (unset) | Hard fork mode: chain end this long after the start (`30m`) or at a date |
+| `HARDFORK_TX_END_BEFORE` | 28 | Slots before the chain end when transactions stop |
+| `HARDFORK_GENESIS_DELTA` | 20 | Slots from the chain end to the postfork genesis |
 
 ### Exposed Ports
 
@@ -98,6 +103,8 @@ Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 **Multi-node**: 2 whales, 1 fish, 1 seed, 1 snark coordinator, 2 snark workers, 1 non-BP node, and the archive node's own daemon. ~4-6 min startup, ~6 GB RAM.
 
 **minimina** ([o1-labs/minimina](https://github.com/o1-labs/minimina)) runs the network in native mode: `spinup-testnet.sh` writes the spec of `lightnet-spec.sh` to `/root/lightnet/network.toml` and runs `minimina network create` and `start` for the network `lightnet` (`/root/.minimina/lightnet`) on every start of the container. The spec's ports, the database name (`POSTGRES_DB`) and the log paths zkapp-cli reads (symlinks into `/root/.minimina/lightnet/logs`) are those of the former `mina-local-network.sh`. Block producer and libp2p keys come from the seed `lightnet`, so they are the same on every start. minimina also runs Archive-Node-API and the accounts manager (the image's own builds, `bin` in the spec).
+
+**Hard fork mode** (`HARDFORK_IN` or `HARDFORK_AT`): `lightnet-spec.sh` adds `[runtime_config.genesis] k = 30` and a manual-mode `[hardfork]` whose postfork `bin_path` is the image's own (a fork to the same version; the package root `/` has the archive's `/etc/mina/archive/upgrade.sql`). `HARDFORK_IN` becomes `at = { slot = N }` (the first slot at or after it), `HARDFORK_AT` is passed as a date. `lightnet-hardfork.sh`, started right after `network create`, polls `minimina network hardfork status` every 5 s, writes it to `/usr/share/nginx/hardfork/status.json` (served at `:8080/hardfork/status.json`), prints a `==> [hardfork] <PHASE>` banner per phase, and at `chain-end` runs `hardfork prepare --wait` then `hardfork apply` in the background. In fork mode nginx maps 502/504 of `/graphql` to 503 with `status.json`, which covers the restart window. Without the variables the spec, nginx and the entrypoint behave as before.
 
 ## Services & APIs
 
@@ -136,6 +143,9 @@ The integration test (`scripts/test-image.sh`) verifies: daemon sync, accounts m
 - **Genesis ledger accounts.** `daemon.json` contains ~1007 accounts. 1000 have `sk` populated; 7 infrastructure accounts (online/offline whales, fish, snark coordinator) of the former `mina-local-network.sh` have `sk: null`. The image's genesis ledger (`/root/lightnet/accounts.json`) has only the 1000; minimina adds its block producers (11,550,000 MINA each, fish 65,500).
 - **Key-pairs directory** contains 1003 encrypted wallet files (JSON format with `xsalsa20poly1305` encryption). Password for all keys: `naughty blue worm`.
 - **minimina makes the archive database.** The postgres entrypoint starts with `POSTGRES_DB=postgres`; minimina creates the `POSTGRES_DB` database (default `archive`) with its schema, and refuses to drop a database it did not create.
+- **Hard fork mode on multi-node with an archive** can fail at `prepare`: the 4.0.4 toolbox's `fork-candidate last-filled-block` ignores the best chain and can return an orphaned block (MinaProtocol/mina#19991, merged into `compatible`, not released). Single-node has one producer, so no orphans.
+- **Hard fork mode needs minimina >= 0.3.2:** before it, `hardfork apply` started the postfork archive on `minimina_<network id>` instead of the spec's `database` (`archive`), so the archive missed the postfork chain (o1-labs/minimina#65).
+- **Earliest fork:** minimina refuses a `slot_tx_end` less than 10 min after the genesis; with `HARDFORK_TX_END_BEFORE=28` (k − 2), `HARDFORK_IN` ≥ 20m.
 - **minimina comes from the signed stable repo** for amd64 and arm64 (arm64 since 0.3.1), so it installs in both images of a release.
 - **Stable repo architectures:** 4.0.2 and older are amd64 only. 4.0.4 also has Bookworm arm64 `mina-devnet-generic`, `mina-archive-devnet`, `mina-logproc` (and their dependencies), published by the separate arm64 release pipeline in MinaProtocol/mina. Stable has no `mina-devnet-generic-lightnet`. Use `--mina-runtime-profile lightnet` (writes the PROFILE hint) instead of `--mina-extra-profile`. The 4.0.2 debs are tent metapackages: `mina-devnet-generic` → `mina-generic` + `mina-devnet-profile`; `mina-archive-devnet` → `mina-archive-generic` + `mina-devnet-profile`.
 
