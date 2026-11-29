@@ -7,12 +7,14 @@ set -euo pipefail
 # the network keeps its accounts and takes payments on both sides of the fork.
 # Takes about 30 min with the default HARDFORK_IN.
 #
-# Usage: ./scripts/test-hardfork.sh <docker-image-name>
+# Usage: ./scripts/test-hardfork.sh <docker-image-name> [proof-level]
+#   proof-level   none (default, lightnet images) or full (devnet images)
 #   NETWORK_TYPE  single-node (default) or multi-node
 #   HARDFORK_IN   default 20m (the earliest fork with 20 s slots is about 19.5 min)
 #
 # Example:
 #   ./scripts/test-hardfork.sh test-local/mina-local-network:4.0.4-lightnet
+#   ./scripts/test-hardfork.sh test-local/mina-local-network:4.0.4-devnet full
 
 CONTAINER_NAME="mina-lightnet-hardfork-test"
 DAEMON_PORT=8080
@@ -23,6 +25,7 @@ DAEMON_URL="http://127.0.0.1:${DAEMON_PORT}/graphql"
 STATUS_URL="http://127.0.0.1:${DAEMON_PORT}/hardfork/status.json"
 ACCOUNTS_MANAGER_URL="http://127.0.0.1:${ACCOUNTS_MANAGER_PORT}"
 
+PROOF_LEVEL="${2:-none}"
 NETWORK_TYPE="${NETWORK_TYPE:-single-node}"
 HARDFORK_IN="${HARDFORK_IN:-20m}"
 # from the start to the postfork chain: HARDFORK_IN, the restart window
@@ -30,6 +33,11 @@ HARDFORK_IN="${HARDFORK_IN:-20m}"
 FORK_MAX_SECONDS=$((60 * 60))
 SYNC_MAX_SECONDS=$((15 * 60))
 TX_MAX_SECONDS=$((10 * 60))
+# full proofs: daemons start and prove blocks much slower
+if [[ "${PROOF_LEVEL}" == "full" ]]; then
+  SYNC_MAX_SECONDS=$((30 * 60))
+  TX_MAX_SECONDS=$((20 * 60))
+fi
 PAYMENT_NANOMINA=1000000000
 FEE_NANOMINA=100000000
 
@@ -161,13 +169,14 @@ payment_round() {
 # --- Main ---
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <docker-image-name>"
+  echo "Usage: $0 <docker-image-name> [proof-level]"
   exit 1
 fi
 IMAGE="$1"
 
 echo "=== Mina Lightnet Docker Hard Fork Test ==="
 echo "Image: ${IMAGE}"
+echo "Proof level: ${PROOF_LEVEL}"
 echo "Network type: ${NETWORK_TYPE}"
 echo "HARDFORK_IN: ${HARDFORK_IN}"
 echo ""
@@ -179,7 +188,7 @@ docker run -d \
   -p "${ACCOUNTS_MANAGER_PORT}:${ACCOUNTS_MANAGER_PORT}" \
   -p "${ARCHIVE_API_PORT}:${ARCHIVE_API_PORT}" \
   --env NETWORK_TYPE="${NETWORK_TYPE}" \
-  --env PROOF_LEVEL=none \
+  --env PROOF_LEVEL="${PROOF_LEVEL}" \
   --env RUN_ARCHIVE_NODE=true \
   --env LOG_LEVEL=Info \
   --env HARDFORK_IN="${HARDFORK_IN}" \
