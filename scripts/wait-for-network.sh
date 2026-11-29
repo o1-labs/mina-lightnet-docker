@@ -58,3 +58,7 @@ RUNTIME=$(($(date +%s) - START))
 echo ""
 echo "[INFO] Done. Runtime: ${RUNTIME} seconds"
 echo ""
+
+if [ "$synced" = false ]; then
+  exit 1
+fi
