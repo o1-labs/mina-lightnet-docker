@@ -76,8 +76,16 @@ COPY ./scripts/wait-for-network.sh /root/
 RUN chmod +x /root/wait-for-network.sh
 
 # install mina
+# With MINA_DEB_VERSION, every mina-* package is pinned to it, not only the
+# three named below: their dependencies (mina-generic, mina-archive-generic,
+# mina-<profile>-profile) carry the same version, and apt would otherwise take
+# the newest release for them and refuse the install.
 RUN curl -fsSL ${MINA_REPO}/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/minaprotocol.gpg \
     && echo "deb ${MINA_REPO} bookworm ${MINA_BRANCH}" | tee /etc/apt/sources.list.d/mina.list \
+    && if [[ -n "${MINA_DEB_VERSION}" ]]; then \
+           printf 'Package: mina-*\nPin: version %s\nPin-Priority: 1001\n' "${MINA_DEB_VERSION}" \
+               > /etc/apt/preferences.d/mina-version; \
+       fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         mina-logproc${MINA_DEB_PIN} ${MINA_DEB_NAME}${MINA_DEB_PIN} mina-archive-${MINA_PROFILE}${MINA_DEB_PIN} \
