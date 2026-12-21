@@ -560,20 +560,22 @@ The stable and unstable apt repos have no lightnet variant deb, so the lightnet 
 
 ### Publish a Stable Release
 
-The manual GitHub Actions workflow `.github/workflows/build-release.yml` builds and pushes both images of a stable release, plus the `latest-<profile>`, `master-latest-<profile>` and `compatible-latest-<profile>` aliases:
+The manual GitHub Actions workflow `.github/workflows/build-release.yml` builds and pushes both images of a stable release, plus the `latest-<profile>`, `master-latest-<profile>` and `compatible-latest-<profile>` aliases.
+
+GitHub does not keep the Docker Hub credentials. Start the workflow with `release-manager release-window` from [mina-release-toolkit](https://github.com/MinaProtocol/mina-release-toolkit), which reads `.github/release-window.toml`:
 
 ```shell
-gh workflow run build-release.yml --ref develop \
-  -f mina_version=4.0.4 -f mina_deb_version=4.0.4-c9e2eac -f archs=amd64,arm64
+release-manager release-window o1-labs/mina-lightnet-docker
 ```
+
+It asks for `mina_version` and `mina_deb_version`, then for the Docker Hub user and an access token. Create the token in Docker Hub just before, with Read & Write access and the label `lightnet-release`. The command stores both as secrets of the `dockerhub-release` environment, runs the workflow from `develop` and waits for it; when the run ends it deletes the secrets and switches the token off. Keep the terminal open until then. Other inputs keep their defaults unless given, for example `--input archs=amd64`.
 
 It pushes without testing the images: test the branch first (`test.yml`, and `test-hardfork.sh` for a change to the hard fork mode), and keep the current digests of the tags it moves to roll back with `docker buildx imagetools create`.
 
 ### Publish a Pre-Release
 
-The manual GitHub Actions workflow `.github/workflows/build-prerelease.yml` builds and pushes both images of a Mina pre-release from the `alpha` or `beta` component of the unstable apt repo, plus the `next-<profile>` alias:
+The manual GitHub Actions workflow `.github/workflows/build-prerelease.yml` builds and pushes both images of a Mina pre-release from the `alpha` or `beta` component of the unstable apt repo, plus the `next-<profile>` alias. Start it the same way, with the profile `prerelease`:
 
 ```shell
-gh workflow run build-prerelease.yml --ref develop \
-  -f mina_release=beta -f mina_version=4.1.0-beta1 -f mina_deb_version=4.1.0-beta1-abc1234 -f archs=amd64
+release-manager release-window o1-labs/mina-lightnet-docker --profile prerelease --input mina_release=beta
 ```

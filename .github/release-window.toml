@@ -1,0 +1,32 @@
+# Release profiles for `release-manager release-window` (MinaProtocol/mina-release-toolkit).
+#
+#   release-manager release-window o1-labs/mina-lightnet-docker                       # [release]
+#   release-manager release-window o1-labs/mina-lightnet-docker --profile prerelease  # [prerelease]
+#
+# The command asks for the inputs listed in `ask`, then for the Docker Hub user
+# and access token. It stores both as secrets of the environment, runs the
+# workflow, deletes the secrets when the run ends and switches the token off.
+# Name the Docker Hub token `token_label` when you create it. Other workflow
+# inputs keep their defaults unless given with --input key=value.
+
+[release]
+environment = "dockerhub-release"
+workflow = "build-release.yml"
+ref = "develop"
+ask = ["mina_version", "mina_deb_version"]
+
+[release.docker_hub]
+user_secret = "DOCKER_HUB_USER"
+token_secret = "DOCKER_HUB_PASSWORD"
+token_label = "lightnet-release"
+
+[prerelease]
+environment = "dockerhub-release"
+workflow = "build-prerelease.yml"
+ref = "develop"
+ask = ["mina_version", "mina_deb_version"]
+
+[prerelease.docker_hub]
+user_secret = "DOCKER_HUB_USER"
+token_secret = "DOCKER_HUB_PASSWORD"
+token_label = "lightnet-release"

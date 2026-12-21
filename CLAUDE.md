@@ -21,6 +21,7 @@ scripts/
   test-image.sh               # Integration test: services health, transaction lifecycle, archive verification
   test-hardfork.sh            # Hard fork mode test: payments and balances across a fork, 503 during the restart (~30 min)
   wait-for-network.sh         # Polls GraphQL for syncStatus: SYNCED (max 60 attempts, 10s interval); exits 1 if not synced; --phase waits for a fork phase first
+.github/release-window.toml   # Profiles for `release-manager release-window`: environment, workflow, branch, Docker Hub secrets
 .github/workflows/
   build-release.yml           # Manual CI: builds <version>-{devnet,lightnet} + latest-* + master-latest-* from a stable release
   build-prerelease.yml        # Manual CI: builds <version>-{devnet,lightnet} + next-* from an alpha/beta pre-release
