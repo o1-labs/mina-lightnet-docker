@@ -568,7 +568,7 @@ GitHub does not keep the Docker Hub credentials. Start the workflow with `releas
 release-manager release-window o1-labs/mina-lightnet-docker
 ```
 
-It asks for `mina_version` and `mina_deb_version`, then for the Docker Hub user and an access token. Create the token in Docker Hub just before, with Read & Write access and the label `lightnet-release`. The command stores both as secrets of the `dockerhub-release` environment, runs the workflow from `develop` and waits for it; when the run ends it deletes the secrets and switches the token off. Keep the terminal open until then. Other inputs keep their defaults unless given, for example `--input archs=amd64`.
+It asks for `mina_version` and `mina_deb_version`, then for the Docker Hub user and an access token. Create the token in Docker Hub just before, with Read & Write access, the label `lightnet-release` and a short expiry (for example 1 day). The command checks that the user and token log in, stores both as secrets of the `dockerhub-release` environment, runs the workflow from `develop` and waits for it; when the run ends it deletes the secrets. Keep the terminal open until then. Docker Hub does not let a token switch itself off, so switch it off or delete it at <https://app.docker.com/settings/personal-access-tokens> when the command reminds you. Other inputs keep their defaults unless given, for example `--input archs=amd64`.
 
 It pushes without testing the images: test the branch first (`test.yml`, and `test-hardfork.sh` for a change to the hard fork mode), and keep the current digests of the tags it moves to roll back with `docker buildx imagetools create`.
 

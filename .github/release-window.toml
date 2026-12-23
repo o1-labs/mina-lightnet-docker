@@ -4,10 +4,11 @@
 #   release-manager release-window o1-labs/mina-lightnet-docker --profile prerelease  # [prerelease]
 #
 # The command asks for the inputs listed in `ask`, then for the Docker Hub user
-# and access token. It stores both as secrets of the environment, runs the
-# workflow, deletes the secrets when the run ends and switches the token off.
-# Name the Docker Hub token `token_label` when you create it. Other workflow
-# inputs keep their defaults unless given with --input key=value.
+# and access token, and checks that they log in. It stores both as secrets of
+# the environment, runs the workflow and deletes the secrets when the run ends.
+# Docker Hub does not let a token switch itself off: do it by hand when the
+# command reminds you. Name the token `token_label` when you create it. Other
+# workflow inputs keep their defaults unless given with --input key=value.
 
 [release]
 environment = "dockerhub-release"
