@@ -72,7 +72,7 @@ Profiles: `devnet` (full proofs), `lightnet` (no proofs)
 | `ARCHIVE_NODE_API_VERSION` | 2.0.0 | Archive GraphQL API version (`@o1-labs/mina-archive-node-graphql`, needs Node >= 22.12) |
 | `MINA_ACCOUNTS_MANAGER_VERSION` | 0.1.2 | Accounts manager version |
 | `EXPLORER_VERSION` | v0.2.2 | Mina Lightweight Explorer version |
-| `MINIMINA_VERSION` | 0.3.2 | minimina version, from `stable.apt.packages.minaprotocol.com` |
+| `MINIMINA_VERSION` | 0.3.3 | minimina version, from `stable.apt.packages.minaprotocol.com` |
 
 ### Runtime Environment Variables
 

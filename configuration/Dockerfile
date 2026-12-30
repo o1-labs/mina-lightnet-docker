@@ -18,7 +18,7 @@ ARG MINA_RUNTIME_PROFILE
 ARG PROOF_LEVEL=full
 ARG EXPLORER_VERSION=v0.2.2
 # minimina runs the network (https://github.com/o1-labs/minimina)
-ARG MINIMINA_VERSION=0.3.2
+ARG MINIMINA_VERSION=0.3.3
 
 ARG TARGETARCH
 
